@@ -40,7 +40,7 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/", "/index.html", "/manifest.json", "/sw.js", "/favicon.ico", "/icons/**").permitAll()
+                        .requestMatchers("/", "/index.html", "/manifest.json", "/sw.js", "/favicon.ico", "/crypto-js.min.js", "/icons/**").permitAll()
                         .requestMatchers("/api/auth/**", "/api/health/**", "/api/ping/**", "/ping", "/api/sync/**").permitAll()
                         .anyRequest().authenticated()
                 )

@@ -1,9 +1,14 @@
-# Script khởi động Mobile App (Expo) cho iPhone 12 Pro Max
-Write-Host "=====================================================" -ForegroundColor Green
-Write-Host " 📱 KHỞI ĐỘNG SECURE VAULT MOBILE APP (EXPO) " -ForegroundColor Green
-Write-Host " Quét mã QR bằng Camera iPhone 12 Pro Max để mở" -ForegroundColor Yellow
-Write-Host "=====================================================" -ForegroundColor Green
+﻿# =====================================================================
+# SECURE VAULT - KHỞI ĐỘNG EXPO GO CHO IPHONE 12 PRO MAX
+# =====================================================================
+
+Write-Host "=================================================================" -ForegroundColor Cyan
+Write-Host "   🚀 SECURE VAULT - KHỞI ĐỘNG EXPO GO (IPHONE 12 PRO MAX)       " -ForegroundColor Yellow
+Write-Host "=================================================================" -ForegroundColor Cyan
+Write-Host ""
+Write-Host " Đang khởi động Metro Bundler..." -ForegroundColor White
+Write-Host " Hãy đảm bảo iPhone và máy tính cùng kết nối chung mạng Wi-Fi." -ForegroundColor Gray
+Write-Host ""
 
 Set-Location -Path "$PSScriptRoot\mobile"
-npx expo start
-
+npx expo start -c

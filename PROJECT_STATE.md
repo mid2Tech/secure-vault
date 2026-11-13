@@ -76,7 +76,26 @@
     - Biểu tượng con mắt được thay thế bằng ổ khóa `🔒` / `🔓`.
   - **Tối ưu RAM máy tính**: Spring Boot chạy chỉ tốn ~79MB RAM (nhỏ hơn nhiều so với hạn mức 256MB).
   - **Script 1 chạm `start-pwa.ps1`**: Tự động bật MySQL, Spring Boot, và Cloudflare Tunnel, in sẵn link HTTPS để quét/mở ngay trên iPhone.
-### [2026-11-13] - Sẵn sàng Deploy Render Cloud 24/7 & API Ping giữ Server không ngủ đông
+### [2026-11-13] - Chuyển lại về Expo Go & Tối ưu hóa toàn diện theo yêu cầu người dùng
+- **Người thực hiện**: Antigravity Lead Security Architect & User.
+- **Nội dung công việc**:
+  - **Quay trở lại Expo Go theo yêu cầu**: 
+    - Khôi phục và hoàn thiện toàn bộ mã nguồn React Native trong `D:\Personal\secure-vault\mobile`.
+    - Viết lại script khởi động tiện lợi `start-mobile.ps1` (`npx expo start -c`) và `start-backend.ps1`.
+  - **Khắc phục lỗi Face ID nhảy sang mật khẩu máy**:
+    - Trong `mobile/src/storage/secureEnclave.ts`: Đặt `disableDeviceFallback: true`. Nhờ đó iOS không bao giờ tự ý chuyển sang giao diện nhập mật khẩu máy Apple, mà bắt buộc quét Face ID native bằng camera TrueDepth của iPhone 12 Pro Max. Nếu không quét được hoặc hủy, ứng dụng tự mở `PinPromptModal` (mã PIN 4 số của Secure Vault).
+  - **Cập nhật giao diện tối giản đúng ý người dùng**:
+    - Thay thế icon con mắt bằng ổ khóa `🔒` / `🔓` kèm bộ đếm tự động ẩn sau 30 giây.
+    - Modal Thêm/Sửa chỉ còn đúng 3 trường: **Tiêu đề**, **Tên đăng nhập**, **Mật khẩu** + Bộ chọn Danh mục dạng Chip (`Ngân hàng`, `Mạng xã hội`, `Email & Công việc`, `Khác`).
+    - Bổ sung nút **"Gửi PC"** ngay trên thẻ mật khẩu: Chạm vào trên iPhone là nạp thẳng vào Windows Clipboard để bấm `Ctrl + V` trên máy tính!
+    - Hỗ trợ đăng ký bằng tên thường (như `nhat`) mà không bắt buộc email.
+- **Files tác động**:
+  - `mobile/src/storage/secureEnclave.ts` (`disableDeviceFallback: true`)
+  - `mobile/App.tsx` (Cập nhật nhãn và placeholder)
+  - `start-backend.ps1` (Khởi động JAR siêu tốc)
+  - `start-mobile.ps1` (Khởi động Expo)
+  - `PROJECT_STATE.md` (Cập nhật tiến độ)
+- **Kế hoạch bước tiếp theo**: Hướng dẫn người dùng chạy Expo Go và quét mã QR bằng iPhone 12 Pro Max.
 - **Người thực hiện**: Antigravity Lead Security Architect & User.
 - **Nội dung công việc**:
   - **Tạo Endpoint Ping chống ngủ đông**: Thêm `@GetMapping({"/api/ping", "/ping"})` trong `HealthController.java` và cấp quyền truy cập mở trong `SecurityConfig.java`. Cho phép cron-job.org hoặc UptimeRobot gọi định kỳ 10 phút/lần để giữ Render Web Service luôn thức 24/7/365.

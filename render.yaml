@@ -21,3 +21,4 @@ databases:
     plan: free
     region: singapore
     databaseName: secure_vault_db
+

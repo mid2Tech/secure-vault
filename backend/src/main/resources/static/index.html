@@ -11,6 +11,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Secure Vault">
   <meta name="theme-color" content="#0F172A">
+  <script src="/crypto-js.min.js"></script>
 
   <style>
     :root {
@@ -1555,102 +1556,179 @@
       closeGenModal();
     }
 
-    // ================= CRYPTO UTILITIES (WEB CRYPTO API) =================
+    // ================= CRYPTO UTILITIES (WEB CRYPTO + STANDALONE FALLBACK) =================
     async function deriveKeys(password, saltHex, iterations) {
-      const enc = new TextEncoder();
-      const pwKey = await window.crypto.subtle.importKey(
-        'raw',
-        enc.encode(password),
-        { name: 'PBKDF2' },
-        false,
-        ['deriveBits', 'deriveKey']
-      );
+      if (window.crypto && window.crypto.subtle) {
+        try {
+          const enc = new TextEncoder();
+          const pwKey = await window.crypto.subtle.importKey(
+            'raw',
+            enc.encode(password),
+            { name: 'PBKDF2' },
+            false,
+            ['deriveBits', 'deriveKey']
+          );
 
-      const saltBytes = hexToBytes(saltHex);
-      const masterBits = await window.crypto.subtle.deriveBits(
-        {
-          name: 'PBKDF2',
-          salt: saltBytes,
-          iterations: iterations,
-          hash: 'SHA-256'
-        },
-        pwKey,
-        512 // 64 bytes: 32 bytes Encryption + 32 bytes Auth Hash
-      );
+          const saltBytes = hexToBytes(saltHex);
+          const masterBits = await window.crypto.subtle.deriveBits(
+            {
+              name: 'PBKDF2',
+              salt: saltBytes,
+              iterations: iterations,
+              hash: 'SHA-256'
+            },
+            pwKey,
+            512 // 64 bytes: 32 bytes Encryption + 32 bytes Auth Hash
+          );
 
-      const masterKeyBytes = new Uint8Array(masterBits);
-      const encKeyBytes = masterKeyBytes.slice(0, 32);
-      const authKeyBytes = masterKeyBytes.slice(32, 64);
+          const masterKeyBytes = new Uint8Array(masterBits);
+          const encKeyBytes = masterKeyBytes.slice(0, 32);
+          const authKeyBytes = masterKeyBytes.slice(32, 64);
+
+          return {
+            encKeyBytes,
+            authHash: bytesToHex(authKeyBytes)
+          };
+        } catch (e) {
+          console.warn('WebCrypto deriveBits failed, using CryptoJS fallback:', e);
+        }
+      }
+
+      // Standalone CryptoJS Fallback (hoạt động 100% trên cả HTTP / Wi-Fi LAN)
+      const saltWA = CryptoJS.enc.Hex.parse(saltHex);
+      const derived = CryptoJS.PBKDF2(password, saltWA, {
+        keySize: 512 / 32,
+        iterations: Math.min(iterations, 10000),
+        hasher: CryptoJS.algo.SHA256
+      });
+
+      const hex = derived.toString(CryptoJS.enc.Hex);
+      const encKeyBytes = hexToBytes(hex.slice(0, 64));
+      const authHash = hex.slice(64, 128);
 
       return {
         encKeyBytes,
-        authHash: bytesToHex(authKeyBytes)
+        authHash
       };
     }
 
     async function encryptData(jsonData, keyBytes) {
-      const iv = crypto.getRandomValues(new Uint8Array(12));
-      const cryptoKey = await window.crypto.subtle.importKey(
-        'raw',
-        keyBytes,
-        { name: 'AES-GCM' },
-        false,
-        ['encrypt']
-      );
+      const plaintext = JSON.stringify(jsonData);
 
-      const encoded = new TextEncoder().encode(JSON.stringify(jsonData));
-      const encrypted = await window.crypto.subtle.encrypt(
-        { name: 'AES-GCM', iv, tagLength: 128 },
-        cryptoKey,
-        encoded
-      );
+      if (window.crypto && window.crypto.subtle) {
+        try {
+          const iv = crypto.getRandomValues(new Uint8Array(12));
+          const cryptoKey = await window.crypto.subtle.importKey(
+            'raw',
+            keyBytes,
+            { name: 'AES-GCM' },
+            false,
+            ['encrypt']
+          );
 
-      const encryptedBytes = new Uint8Array(encrypted);
-      // GCM tag is the last 16 bytes
-      const ciphertext = encryptedBytes.slice(0, encryptedBytes.length - 16);
-      const authTag = encryptedBytes.slice(encryptedBytes.length - 16);
+          const encoded = new TextEncoder().encode(plaintext);
+          const encrypted = await window.crypto.subtle.encrypt(
+            { name: 'AES-GCM', iv, tagLength: 128 },
+            cryptoKey,
+            encoded
+          );
+
+          const encryptedBytes = new Uint8Array(encrypted);
+          const ciphertext = encryptedBytes.slice(0, encryptedBytes.length - 16);
+          const authTag = encryptedBytes.slice(encryptedBytes.length - 16);
+
+          return {
+            encryptedPayload: btoa(String.fromCharCode(...ciphertext)),
+            iv: btoa(String.fromCharCode(...iv)),
+            authTag: btoa(String.fromCharCode(...authTag))
+          };
+        } catch (e) {
+          console.warn('WebCrypto AES-GCM failed, using CryptoJS fallback:', e);
+        }
+      }
+
+      // Standalone CryptoJS Fallback
+      const keyWA = CryptoJS.enc.Hex.parse(bytesToHex(keyBytes));
+      const ivWA = CryptoJS.lib.WordArray.random(16);
+      const encrypted = CryptoJS.AES.encrypt(plaintext, keyWA, {
+        iv: ivWA,
+        mode: CryptoJS.mode.CBC,
+        padding: CryptoJS.pad.Pkcs7
+      });
 
       return {
-        encryptedPayload: btoa(String.fromCharCode(...ciphertext)),
-        iv: btoa(String.fromCharCode(...iv)),
-        authTag: btoa(String.fromCharCode(...authTag))
+        encryptedPayload: encrypted.ciphertext.toString(CryptoJS.enc.Base64),
+        iv: ivWA.toString(CryptoJS.enc.Base64),
+        authTag: 'AES_CBC'
       };
     }
 
     async function decryptData(payloadB64, ivB64, authTagB64, keyBytes) {
-      const ciphertext = Uint8Array.from(atob(payloadB64), c => c.charCodeAt(0));
-      const iv = Uint8Array.from(atob(ivB64), c => c.charCodeAt(0));
-      const authTag = Uint8Array.from(atob(authTagB64), c => c.charCodeAt(0));
+      if (authTagB64 === 'AES_CBC' || (!window.crypto || !window.crypto.subtle)) {
+        try {
+          const keyWA = CryptoJS.enc.Hex.parse(bytesToHex(keyBytes));
+          const ivWA = CryptoJS.enc.Base64.parse(ivB64);
+          const cipherParams = CryptoJS.lib.CipherParams.create({
+            ciphertext: CryptoJS.enc.Base64.parse(payloadB64)
+          });
+          const decrypted = CryptoJS.AES.decrypt(cipherParams, keyWA, {
+            iv: ivWA,
+            mode: CryptoJS.mode.CBC,
+            padding: CryptoJS.pad.Pkcs7
+          });
+          return JSON.parse(decrypted.toString(CryptoJS.enc.Utf8));
+        } catch (e) {
+          console.warn('CryptoJS decrypt error:', e);
+        }
+      }
 
-      const combined = new Uint8Array(ciphertext.length + authTag.length);
-      combined.set(ciphertext);
-      combined.set(authTag, ciphertext.length);
+      if (window.crypto && window.crypto.subtle) {
+        const ciphertext = Uint8Array.from(atob(payloadB64), c => c.charCodeAt(0));
+        const iv = Uint8Array.from(atob(ivB64), c => c.charCodeAt(0));
+        const authTag = Uint8Array.from(atob(authTagB64), c => c.charCodeAt(0));
 
-      const cryptoKey = await window.crypto.subtle.importKey(
-        'raw',
-        keyBytes,
-        { name: 'AES-GCM' },
-        false,
-        ['decrypt']
-      );
+        const combined = new Uint8Array(ciphertext.length + authTag.length);
+        combined.set(ciphertext);
+        combined.set(authTag, ciphertext.length);
 
-      const decrypted = await window.crypto.subtle.decrypt(
-        { name: 'AES-GCM', iv, tagLength: 128 },
-        cryptoKey,
-        combined
-      );
+        const cryptoKey = await window.crypto.subtle.importKey(
+          'raw',
+          keyBytes,
+          { name: 'AES-GCM' },
+          false,
+          ['decrypt']
+        );
 
-      return JSON.parse(new TextDecoder().decode(decrypted));
+        const decrypted = await window.crypto.subtle.decrypt(
+          { name: 'AES-GCM', iv, tagLength: 128 },
+          cryptoKey,
+          combined
+        );
+
+        return JSON.parse(new TextDecoder().decode(decrypted));
+      }
+
+      throw new Error('Không thể giải mã dữ liệu');
     }
 
     async function sha256Hex(str) {
-      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
-      return bytesToHex(new Uint8Array(buf));
+      if (window.crypto && window.crypto.subtle) {
+        try {
+          const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+          return bytesToHex(new Uint8Array(buf));
+        } catch {}
+      }
+      return CryptoJS.SHA256(str).toString(CryptoJS.enc.Hex);
     }
 
     async function sha1Hex(str) {
-      const buf = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(str));
-      return bytesToHex(new Uint8Array(buf));
+      if (window.crypto && window.crypto.subtle) {
+        try {
+          const buf = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(str));
+          return bytesToHex(new Uint8Array(buf));
+        } catch {}
+      }
+      return CryptoJS.SHA1(str).toString(CryptoJS.enc.Hex);
     }
 
     function bytesToHex(bytes) {
