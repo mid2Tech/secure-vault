@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: secure-vault
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: Dockerfile
+    envVars:
+      - key: PORT
+        value: 10000
+      - key: SPRING_DATASOURCE_URL
+        fromDatabase:
+          name: secure-vault-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+    autoDeploy: true
+
+databases:
+  - name: secure-vault-db
+    plan: free
+    region: singapore
+    databaseName: secure_vault_db
