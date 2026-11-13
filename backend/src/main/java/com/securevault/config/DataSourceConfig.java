@@ -35,7 +35,12 @@ public class DataSourceConfig {
                 }
 
                 int port = uri.getPort() > 0 ? uri.getPort() : 5432;
-                String jdbcUrl = "jdbc:postgresql://" + uri.getHost() + ":" + port + uri.getPath();
+                String query = uri.getQuery();
+                String queryPart = (query != null && !query.isBlank()) ? "?" + query : "";
+                if (!queryPart.contains("sslmode")) {
+                    queryPart += (queryPart.isEmpty() ? "?" : "&") + "sslmode=require";
+                }
+                String jdbcUrl = "jdbc:postgresql://" + uri.getHost() + ":" + port + uri.getPath() + queryPart;
                 
                 properties.setUrl(jdbcUrl);
                 if (username != null) properties.setUsername(username);
@@ -46,3 +51,4 @@ public class DataSourceConfig {
         return properties.initializeDataSourceBuilder().build();
     }
 }
+
