@@ -76,7 +76,32 @@
     - Biểu tượng con mắt được thay thế bằng ổ khóa `🔒` / `🔓`.
   - **Tối ưu RAM máy tính**: Spring Boot chạy chỉ tốn ~79MB RAM (nhỏ hơn nhiều so với hạn mức 256MB).
   - **Script 1 chạm `start-pwa.ps1`**: Tự động bật MySQL, Spring Boot, và Cloudflare Tunnel, in sẵn link HTTPS để quét/mở ngay trên iPhone.
-### [2026-11-13] - Khắc phục triệt để lỗi đăng ký (Validation & Non-blocking WebAuthn) & Tối ưu khởi động JAR
+### [2026-11-13] - Sẵn sàng Deploy Render Cloud 24/7 & API Ping giữ Server không ngủ đông
+- **Người thực hiện**: Antigravity Lead Security Architect & User.
+- **Nội dung công việc**:
+  - **Tạo Endpoint Ping chống ngủ đông**: Thêm `@GetMapping({"/api/ping", "/ping"})` trong `HealthController.java` và cấp quyền truy cập mở trong `SecurityConfig.java`. Cho phép cron-job.org hoặc UptimeRobot gọi định kỳ 10 phút/lần để giữ Render Web Service luôn thức 24/7/365.
+  - **Đóng gói Dockerfile chuẩn Render (Tối ưu 512MB RAM)**: Viết multi-stage Dockerfile với Alpine Linux, JRE 21, cờ JVM `-Xms128m -Xmx384m -XX:+UseG1GC` và tự động nhận biến môi trường `$PORT` của Render.
+  - **Hỗ trợ cơ sở dữ liệu đa nền tảng (PostgreSQL & MySQL)**:
+    - Bổ sung PostgreSQL driver vào `backend/pom.xml`.
+    - Viết `DataSourceConfig.java` tự động chuyển đổi chuỗi kết nối `postgres://` của Render thành chuẩn JDBC `jdbc:postgresql://`.
+  - **Thiết lập Magic Clipboard qua Cloud**:
+    - Cập nhật `ClipboardSyncController.java` bổ sung endpoint `GET /api/sync/clipboard/poll?since=timestamp`.
+    - Viết script `sync-pc-client.ps1` chạy ngầm siêu nhẹ trên laptop Windows để đón mật khẩu từ iPhone đẩy về Render.
+  - **Khởi tạo Git Repository & Render Blueprint**:
+    - Tạo `render.yaml` hỗ trợ triển khai 1 chạm cả Web Service và Cloud Database.
+    - Khởi tạo git commit đầu tiên, sẵn sàng đẩy lên GitHub để Render tự động build.
+- **Files tác động**:
+  - `Dockerfile` (Tạo mới ở thư mục gốc và backend)
+  - `render.yaml` (Tạo mới)
+  - `sync-pc-client.ps1` (Tạo mới)
+  - `.gitignore` (Tạo mới)
+  - `backend/pom.xml` (Thêm PostgreSQL driver)
+  - `backend/src/main/resources/application.yml` (Hỗ trợ $PORT và Cloud Database)
+  - `backend/src/main/java/com/securevault/controller/HealthController.java` (Thêm /api/ping)
+  - `backend/src/main/java/com/securevault/controller/ClipboardSyncController.java` (Thêm polling endpoint)
+  - `backend/src/main/java/com/securevault/config/SecurityConfig.java`
+  - `backend/src/main/java/com/securevault/config/DataSourceConfig.java`
+- **Kế hoạch bước tiếp theo**: Hướng dẫn người dùng tạo repository trên GitHub, kết nối Render và cài đặt Cron-job chống ngủ.
 - **Người thực hiện**: Antigravity Lead Security Architect & User.
 - **Nội dung công việc**:
   - **Chẩn đoán nguyên nhân lỗi đăng ký**:
