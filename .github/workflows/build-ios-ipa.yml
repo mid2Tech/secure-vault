@@ -1,0 +1,82 @@
+name: Build iOS IPA (Unsigned for Sideloadly / AltStore)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/build-ios-ipa.yml'
+
+jobs:
+  build-ios-ipa:
+    name: Build Secure Vault iOS (.ipa)
+    runs-on: macos-15
+    timeout-minutes: 45
+
+    defaults:
+      run:
+        working-directory: mobile
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Setup Ruby & CocoaPods
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+          bundler-cache: true
+          working-directory: mobile
+
+      - name: Install JS dependencies
+        run: npm ci
+
+      - name: Install iOS CocoaPods
+        working-directory: mobile/ios
+        run: bundle exec pod install --repo-update
+
+      - name: Build unsigned Release .app (iOS device arm64)
+        working-directory: mobile/ios
+        run: |
+          xcodebuild \
+            -workspace SecureVault.xcworkspace \
+            -scheme SecureVault \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            build
+
+      - name: Package SecureVault-iOS-Unsigned.ipa
+        working-directory: mobile/ios
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/SecureVault.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "Không tìm thấy $APP_PATH"
+            ls -la build/Build/Products/Release-iphoneos || true
+            exit 1
+          fi
+          rm -rf Payload SecureVault-iOS-Unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qry SecureVault-iOS-Unsigned.ipa Payload
+          ls -lh SecureVault-iOS-Unsigned.ipa
+
+      - name: Upload .ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SecureVault-iOS-Unsigned-IPA
+          path: mobile/ios/SecureVault-iOS-Unsigned.ipa
+          retention-days: 30

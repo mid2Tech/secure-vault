@@ -16,10 +16,10 @@
   - RAM máy tính: **8GB RAM** (Yêu cầu tiết kiệm tài nguyên nghiêm ngặt)
   - Thiết bị sử dụng: **iPhone 12 Pro Max** (iOS)
 - **Công nghệ sử dụng**:
-  - Frontend: Progressive Web App (PWA) tối ưu hóa cho màn hình iPhone 12 Pro Max (cài đặt trực tiếp qua Safari "Thêm vào Màn hình chính", loại bỏ hoàn toàn phụ thuộc Expo Go).
+  - Frontend: **React Native 0.89.1 CLI thuần** (tách hoàn toàn khỏi Expo Go), tích hợp GitHub Actions (`macos-15`) tự build file `.ipa` cài thẳng lên iPhone 12 Pro Max qua Sideloadly / AltStore (ngoài ra Backend vẫn phục vụ bản PWA dự phòng).
   - Backend: Spring Boot 3 (Java 21/25) REST API tích hợp Universal Clipboard Sync (iPhone -> Windows).
   - Database: MySQL
-  - Bảo mật: Zero-Knowledge Client-side Encryption (AES-256-GCM + PBKDF2/WebCrypto), Native Apple Face ID via WebAuthn, 4-digit PIN fallback, 30s auto-hide, 45s clipboard auto-wipe.
+  - Bảo mật: Zero-Knowledge Client-side Encryption (AES-256-GCM + PBKDF2/HKDF + CSPRNG phần cứng `react-native-get-random-values`), Native iOS Face ID & Keychain (`react-native-keychain` với `BIOMETRY_CURRENT_SET`), 4-digit PIN fallback, 30s auto-hide, 45s clipboard auto-wipe (`@react-native-clipboard/clipboard`).
 
 ---
 
@@ -63,6 +63,60 @@
 ---
 
 ## 📝 3. NHẬT KÝ PHIÊN LÀM VIỆC (SESSION CHANGELOG)
+
+### [2026-12-25] - Dọn dẹp toàn bộ file thừa, bổ sung Jest tests & đẩy lên GitHub mới (`mid2Tech/secure-vault`)
+- **Người thực hiện**: Antigravity & User.
+- **Nội dung công việc**:
+  - **Dọn sạch file không liên quan / trùng lặp**: Xóa `.playwright-mcp/`, `cloudflared.exe` (55MB), `tunnel.log`, `start-pwa.ps1`, `backend/Dockerfile`, `mobile/assets/` (icon mặc định Expo cũ), `mobile/README.md`.
+  - **Khắc phục lỗi gitlink `mobile`**: Gỡ bỏ submodule rỗng cũ của `mobile` bằng `git rm --cached mobile` để toàn bộ mã nguồn React Native CLI thuần (`ios/`, `android/`, `src/`, `package.json`, `package-lock.json`) được theo dõi đầy đủ trên GitHub.
+  - **Thiết lập & chạy bộ test tự động trên laptop**:
+    - Tạo `mobile/jest.setup.js` (WebCrypto + mock native modules) và `mobile/__tests__/crypto.test.ts`, cập nhật `mobile/__tests__/App.test.tsx` & `mobile/jest.config.js`.
+    - Kết quả Jest: **2/2 suites, 5/5 tests PASS** (3.7s).
+    - Xác minh Backend Spring Boot (`http://localhost:8080/api/health` UP, RAM 52MB/256MB) và giao diện Web test trên laptop (`http://localhost:8080` HTTP 200).
+  - **Kết nối remote mới & đẩy code**: Trỏ `origin` sang `https://github.com/mid2Tech/secure-vault.git` và push nhánh `main`.
+- **Files tác động**:
+  - Xóa: `.playwright-mcp/`, `cloudflared.exe`, `tunnel.log`, `start-pwa.ps1`, `backend/Dockerfile`, `mobile/assets/`, `mobile/README.md`
+  - Tạo/sửa: `mobile/jest.setup.js`, `mobile/jest.config.js`, `mobile/__tests__/crypto.test.ts`, `mobile/__tests__/App.test.tsx`, `PROJECT_STATE.md`
+- **Kế hoạch bước tiếp theo**: Người dùng mở `http://localhost:8080` trên trình duyệt laptop để test trực tiếp, đồng thời theo dõi tab Actions trên `https://github.com/mid2Tech/secure-vault` để tải file `SecureVault-iOS-Unsigned.ipa`.
+
+### [2026-12-25] - Chuyển đổi hoàn toàn sang React Native 0.89.1 CLI thuần (bỏ Expo Go) & GitHub Actions build iOS .ipa
+- **Người thực hiện**: Antigravity & User.
+- **Nội dung công việc**:
+  - **Loại bỏ hoàn toàn Expo & Expo Go**: Khởi tạo lại thư mục `/mobile` bằng `@react-native-community/cli` (React Native `0.89.1`, React `19.3.0`) với đầy đủ dự án native `ios/` và `android/`, cấu hình Bundle ID `com.securevault.mobile`, `CFBundleDisplayName = Secure Vault`, `NSFaceIDUsageDescription` và `NSAllowsLocalNetworking = true` trong `ios/SecureVault/Info.plist`.
+  - **Chuyển đổi các module native thuần**:
+    - `secureEnclave.ts`: Thay `expo-secure-store` + `expo-local-authentication` bằng `react-native-keychain` v10 (`ACCESS_CONTROL.BIOMETRY_CURRENT_SET` + `WHEN_UNLOCKED_THIS_DEVICE_ONLY`, `cloudSync: false`) cho Face ID native không fallback sang mật khẩu máy Apple, tách riêng Keychain service cho mã PIN 4 số dự phòng.
+    - `clipboardUtils.ts`: Thay `expo-clipboard` bằng `@react-native-clipboard/clipboard`, giữ cơ chế tự xóa sau 45 giây.
+    - `index.js` + `crypto/*`: Nạp `react-native-get-random-values` ngay dòng đầu `index.js`; loại bỏ triệt để mọi fallback `Math.random()` trong `kdf.ts`, `cipher.ts`, `generator.ts`; viết Base64 thuần JS trong `cipher.ts` (tương thích 100% Hermes); áp dụng Rejection Sampling triệt để cho mọi bước chọn ký tự & Fisher-Yates shuffle.
+    - `App.tsx`: Dùng `SafeAreaProvider` + `SafeAreaView` từ `react-native-safe-area-context` và thêm tùy chọn **"Đổi địa chỉ Server (IP / Cloud)"** (lưu bền vững trong AsyncStorage) để đổi IP Backend trực tiếp trên iPhone mà không cần build lại `.ipa`.
+  - **Tự động hóa build `.ipa` trên macOS Cloud miễn phí**: Tạo workflow `.github/workflows/build-ios-ipa.yml` chạy trên `macos-15` để `npm ci` -> `pod install` -> `xcodebuild` unsigned Release `.app` -> đóng gói `SecureVault-iOS-Unsigned.ipa` tải trực tiếp về cài lên iPhone qua Sideloadly / AltStore.
+  - **Kiểm chứng**: `tsc --noEmit` đạt 0 lỗi; Metro đóng gói thành công bản iOS release bundle (`main.jsbundle`); rà soát bảo mật không còn phụ thuộc Expo hay `Math.random()`.
+- **Files tác động**:
+  - `mobile/` (Chuyển toàn bộ sang React Native 0.89.1 CLI thuần kèm `ios/`, `android/`)
+  - `mobile/index.js`, `mobile/package.json`, `mobile/App.tsx`
+  - `mobile/ios/SecureVault/Info.plist`, `mobile/ios/SecureVault.xcodeproj/project.pbxproj`
+  - `mobile/src/storage/secureEnclave.ts`, `mobile/src/storage/localVault.ts`
+  - `mobile/src/utils/clipboardUtils.ts`, `mobile/src/api/client.ts`
+  - `mobile/src/crypto/kdf.ts`, `mobile/src/crypto/cipher.ts`, `mobile/src/crypto/generator.ts`
+  - `mobile/src/types/global.d.ts`, `mobile/src/components/PasswordItemCard.tsx`
+  - `.github/workflows/build-ios-ipa.yml` (Tạo mới)
+  - `start-mobile.ps1`, `.gitignore`, `PROJECT_STATE.md`
+- **Kế hoạch bước tiếp theo**: Push mã nguồn lên GitHub -> chạy workflow **Build iOS IPA** trên tab Actions -> tải `SecureVault-iOS-Unsigned.ipa` -> cài vào iPhone 12 Pro Max bằng Sideloadly trên Windows.
+
+### [2026-12-25] - Khởi chạy lại toàn bộ dự án & Cập nhật IP Wi-Fi / Script khởi động
+- **Người thực hiện**: Antigravity & User.
+- **Nội dung công việc**:
+  - Kiểm tra trạng thái hệ thống: MySQL (`MySQL80`) đang chạy trên cổng `3306`; phát hiện IP Wi-Fi của máy tính đã thay đổi từ `10.10.114.150` sang `10.10.133.195`.
+  - Cập nhật `DEFAULT_API_BASE_URL` trong `mobile/src/api/client.ts` sang `http://10.10.133.195:8080/api` để iPhone 12 Pro Max kết nối được với Backend.
+  - Nâng cấp `start-backend.ps1` và `start-pwa.ps1` tự động dò tìm Java (ưu tiên `PATH` -> `JAVA_HOME` -> IntelliJ JBR `25.0.5.1`) và tự động lấy IP Wi-Fi hiện tại thay vì gán cứng IP cũ.
+  - Sửa `start-mobile.ps1` dùng `npx.cmd` để tránh lỗi PowerShell Execution Policy khi chạy `npx.ps1`.
+  - Khởi động thành công Backend Spring Boot (JVM `-Xms128m -Xmx256m -XX:+UseG1GC`, RAM thực tế ~50MB / 256MB) tại cổng `8080` và Expo Metro Bundler tại cổng `8081`, xác minh cả hai đều phản hồi bình thường qua IP LAN `10.10.133.195`.
+- **Files tác động**:
+  - `mobile/src/api/client.ts`
+  - `start-backend.ps1`
+  - `start-mobile.ps1`
+  - `start-pwa.ps1`
+  - `PROJECT_STATE.md`
+- **Kế hoạch bước tiếp theo**: Người dùng mở Expo Go trên iPhone 12 Pro Max nhập URL `exp://10.10.133.195:8081` (hoặc mở PWA tại `http://10.10.133.195:8080`) để kiểm thử và sử dụng ứng dụng.
 
 ### [2026-11-13] - Chuyển đổi toàn diện sang Progressive Web App (PWA) & Magic Clipboard iPhone -> Windows
 - **Người thực hiện**: Antigravity Lead Security Architect & User.
